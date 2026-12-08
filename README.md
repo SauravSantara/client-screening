@@ -12,7 +12,13 @@ This repository contains my submissions for the client screening process, coveri
 
 **Project:** Online Shopping Application
 
-A Java-based web application demonstrating my experience with application development and backend engineering.
+A Java-based web application demonstrating my experience with application development, backend engineering and layered application architecture.
+
+**High-Level Design (HLD):**
+
+[View the application architecture and design](./HLD.md)
+
+**Source Code (Optional Reference):**
 
 [View the project repository](https://github.com/SauravSantara/online-shopping)
 
