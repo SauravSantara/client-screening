@@ -1,4 +1,4 @@
-# High-Level Design (HLD)
+# Technical Skills
 ## Online Shopping Application
 
 **Source repository:** [SauravSantara/online-shopping](https://github.com/SauravSantara/online-shopping)
