@@ -5,7 +5,9 @@
 
 ## 1. Purpose and Scope
 
-This document describes the high-level architecture of an online shopping web application built using Java and the Spring ecosystem.
+This Online Shopping Application was developed as a personal project to explore and demonstrate Java-based web application development using the Spring ecosystem. It is not a system that I am presenting as a live production deployment. The sections below describe the architecture that is currently implemented, while [Section 10: Potential Areas for Evolution](#10-potential-areas-for-evolution) outlines how I would strengthen the application to address production concerns such as increased traffic, performance, caching, scalability, reliability and observability.
+
+This document describes the high-level architecture of the application.
 
 The application supports core e-commerce workflows, including user registration and authentication, product browsing, shopping cart management, customer addresses and order processing. It also provides administrative functionality for product management.
 
@@ -237,19 +239,105 @@ The following points describe the existing architecture and should be considered
 
 ## 10. Potential Areas for Evolution
 
-The existing architecture provides a baseline for incremental modernization.
+The existing architecture provides a baseline for incremental modernization. If I were to take this application further towards production readiness, I would prioritize the following improvements based on measured requirements rather than adding infrastructure prematurely.
 
-Potential improvements include:
+### 10.1 Handling Increased Traffic and Scalability
 
-- Introducing a dedicated REST API layer and DTO-based contracts.
-- Modernizing Spring configuration and application setup.
-- Improving automated unit and integration test coverage.
-- Strengthening database migration and schema management practices.
-- Introducing containerized builds and automated CI/CD.
-- Improving observability through structured logging, metrics and tracing.
-- Reviewing transaction boundaries and concurrent access to shared resources, particularly during checkout and inventory updates.
+If traffic increased beyond what a single application instance could comfortably handle, I would:
 
-The intended initial direction is to retain a modular monolith while improving internal boundaries and engineering practices. A move to microservices would only be considered if justified by actual business or scaling requirements.
+- Containerize the application and run multiple instances behind a load balancer.
+- Keep application instances stateless where practical, moving any shared session state to an appropriate external store if required.
+- Scale instances horizontally based on request volume, latency, CPU and memory utilization.
+- Configure sensible connection-pool limits so that scaling application instances does not overwhelm the database.
+- Introduce pagination and efficient query patterns for catalogue and search results.
+
+I would first use metrics and load testing to identify whether the bottleneck is application processing, database access, network latency or another dependency. Scaling should address the measured bottleneck rather than simply adding more instances.
+
+### 10.2 Caching
+
+Caching could reduce repeated database reads for frequently accessed data that does not change on every request.
+
+Potential candidates include:
+
+- Product catalogue and product details.
+- Product categories and other reference data.
+- Static assets such as images, JavaScript and CSS, which could also be served through a CDN.
+
+For a single application instance, an in-memory cache such as Caffeine could be sufficient. If the application ran across multiple instances and needed a shared cache, Redis would be a suitable option.
+
+I would consider a cache-aside approach: check the cache first, retrieve from the database on a cache miss, and populate the cache with an appropriate time-to-live (TTL).
+
+Cache invalidation and consistency would need particular attention. Product updates should invalidate or refresh affected entries. I would avoid treating cart, order and inventory data as ordinary cacheable catalogue data because those operations require stronger consistency guarantees.
+
+### 10.3 Database Performance
+
+As usage grows, database access can become a major source of latency and contention. I would:
+
+- Review query execution plans and add indexes based on actual query patterns.
+- Use connection pooling with limits appropriate to the database capacity.
+- Identify and address slow queries and unnecessary database round trips.
+- Avoid N+1 query patterns and retrieve only the data needed by each operation.
+- Use pagination for large result sets.
+- Review transaction boundaries, especially around checkout, order creation and inventory updates.
+- Evaluate read replicas if read traffic becomes a significant proportion of the workload and the database platform supports them.
+
+I would monitor query latency, connection-pool utilization, database CPU and lock contention before deciding which optimizations are necessary.
+
+### 10.4 Asynchronous Processing
+
+Some operations do not need to complete within the user's request-response cycle. For example, order confirmation notifications or invoice generation could be handled asynchronously after an order has been successfully placed.
+
+If these requirements justified it, I would introduce a message broker such as Kafka or RabbitMQ, with:
+
+- Idempotent consumers to handle duplicate message delivery safely.
+- Retry policies and dead-letter handling for failed processing.
+- Appropriate monitoring of queue depth and processing lag.
+- Reliable event publication, potentially using the transactional outbox pattern to coordinate database changes and message publication.
+
+Core order and inventory operations would still require carefully designed transaction and consistency controls. Asynchronous processing should not conceal failures in critical business operations.
+
+### 10.5 Security and Reliability
+
+For a production-oriented implementation, I would further strengthen:
+
+- Server-side authorization checks for sensitive operations.
+- Input validation and protection against common web vulnerabilities.
+- Secure password storage, HTTPS and appropriate cookie settings.
+- Secret management outside source code and application configuration files.
+- Rate limiting for sensitive endpoints such as login and registration.
+- Dependency vulnerability scanning and regular security updates.
+- Backup, restore and recovery procedures.
+- Graceful shutdown and health checks for application instances.
+
+If the application evolved to expose REST APIs to a separate frontend, I would evaluate token-based authentication, including JWT, with appropriate handling of token expiry, refresh and secure token storage.
+
+### 10.6 Observability and Performance Testing
+
+Before scaling, I would establish a baseline and make the application observable.
+
+This would include:
+
+- Structured logs with correlation IDs to trace individual requests.
+- Metrics for request volume, latency, error rates and resource utilization.
+- Monitoring of database query latency and connection-pool usage.
+- Centralized log collection and actionable alerts.
+- Health and readiness checks.
+- Load and stress testing to understand throughput limits and degradation under load.
+
+These measurements would help identify bottlenecks and validate whether changes such as caching or horizontal scaling produce the expected improvement.
+
+### 10.7 Testing and Deployment
+
+I would strengthen the delivery process with:
+
+- Unit tests using JUnit and Mockito.
+- Integration tests for persistence and important business workflows.
+- Security tests for authentication and authorization boundaries.
+- Automated build, test and dependency checks in a CI/CD pipeline.
+- Docker-based packaging and environment-specific configuration.
+- A deployment strategy with health checks and a rollback path.
+
+The intended initial direction is to retain a modular monolith while improving internal boundaries and engineering practices. A move to microservices would only be considered if justified by actual business, independent deployment or scaling requirements.
 
 ---
 
