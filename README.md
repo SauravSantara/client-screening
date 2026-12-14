@@ -1,6 +1,6 @@
 # Client Screening Submission
 
-This repository contains my submissions for the client screening process, covering communication and articulation skills, technical experience, and writing skills.
+This repository contains my submissions for the client screening process, covering communication and articulation skills, technical experience, writing skills, and engineering problem-solving.
 
 ## 1. Communication and Articulation Skills
 
@@ -31,6 +31,15 @@ My responses to the three questions provided as part of the screening process:
 3. An experience of joining a complex project and becoming effective within a short period.
 
 [Read my written responses](./Writing-skills.md)
+
+## 4. Engineering Problem-Solving
+
+These case studies describe engineering problems I worked on in two UHG projects. They focus on the context, my contribution, the decisions made, validation, outcomes, and implementation limitations.
+
+[Browse the engineering case studies](./case-studies/README.md)
+
+- [Historical ETL Modernization (UHG Consumer Engineering)](./case-studies/Historical_ETL_modernization.md)
+- [Legacy Reporting Application Modernization (UHG Optum Rx)](./case-studies/Legacy_reporting_application_modernization.md)
 
 ---
 
