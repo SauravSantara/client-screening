@@ -1,46 +1,39 @@
-# Engineering Problem-Solving in the Age of Generative AI
+# Engineering Problem-Solving: Case Studies
 
 I have approximately seven years of Java development experience and regularly use AI coding assistants to accelerate development and explore implementation approaches.
 
-I don't believe writing code without AI is a meaningful differentiator anymore. What matters is how an engineer understands a problem, makes technical decisions, validates the outcome, and takes responsibility for the consequences.
+I do not consider writing code without AI a meaningful differentiator. What matters is how an engineer understands a problem, makes technical decisions, validates the outcome, and takes responsibility for the consequences.
 
-The following example illustrates my approach through a large historical ETL project and Legacy reporting application modernization project at UnitedHealth Group (UHG).
+The following case studies describe my contributions to two different modernization efforts at UnitedHealth Group (UHG). Each document covers the project context, the problems addressed, my individual contribution, the validation performed, and the limitations I recognise.
 
----
+## Case studies
 
-## Project: UHG Consumer Engineering
-[Historical ETL modernization](./Historical_ETL_modernization.md)
+### 1. Historical ETL Modernization
+**Project:** UHG Consumer Engineering
 
----
+A historical data reload involving approximately two years of data and roughly two billion records, moving through Databricks, Kafka, PostgreSQL, and Adobe Experience Platform (AEP).
 
-## Project: UHG Optum Rx
-[Legacy reporting application modernization](./Legacy_reporting_application_modernization.md)
+[Read the Historical ETL Modernization case study](./Historical_ETL_modernization.md)
 
----
+### 2. Legacy Reporting Application Modernization
+**Project:** UHG Optum Rx
 
-## What this example demonstrates about my problem-solving
+Modernization of approximately 50 legacy reports using Java 21, Spring Boot, Spring Batch, Azure SQL, and Azure Blob Storage. The case study covers framework selection, report generation, file handling, and execution concerns.
 
-I do not consider the individual techniques in this project unique. Batching, caching, Kafka partitioning, bulk database writes, and checkpointing are established engineering practices. AI tools can help developers implement them.
+[Read the Legacy Reporting Application Modernization case study](./Legacy_reporting_application_modernization.md)
 
-The evidence I would ask a reviewer to evaluate is how I applied those techniques to a real operational problem:
+## What these case studies demonstrate
 
-1. **I investigated before optimising.** I used processing logs and observed throughput to identify that downstream processing, rather than Databricks extraction, was the significant bottleneck.
-2. **I considered the whole processing path.** I changed the batch flow across all three applications rather than optimising one stage in isolation.
-3. **I considered correctness alongside performance.** I used controlled stage execution and intermediate checks because a faster pipeline would not be useful if records were lost or could not be reconciled.
-4. **I responded to discrepancies.** When PostgreSQL and AEP outputs did not match expectations, I investigated the output handling and changed how the corresponding database and JSON writes were coordinated.
-5. **I considered recovery.** I introduced checkpoint tracking and acknowledgement behaviour intended to support retries and restarts.
-6. **I recognise the limits of my implementation.** I do not claim exactly-once processing, atomic writes across destinations, or a quantified performance improvement that I cannot substantiate.
+Across these projects, I aim to show how I approach engineering work:
 
-## Why consider me when AI-assisted developers can produce similar code?
+1. **Understand the existing system before changing it.** Both projects involved inherited systems, existing workflows, and constraints that had to be respected.
+2. **Make decisions based on the problem.** I evaluated implementation approaches and used established technologies where they fit the requirements, rather than treating a particular framework or technique as an achievement by itself.
+3. **Validate behaviour, not just code.** I used available logs, output comparisons, and operational checks to assess whether the changes behaved as expected.
+4. **Consider failure and recovery.** I paid attention to processing state, output delivery, retries, and the limitations of the recovery mechanisms implemented.
+5. **Be clear about ownership and limitations.** I distinguish my contributions from inherited architecture, work owned by other teams, and improvements that were considered but not completed.
 
-I would not ask an interviewer to choose me because I can write code that AI cannot generate. That would be an increasingly difficult claim to defend.
+## Working with AI-assisted development
 
-I would ask to be evaluated on whether I can take responsibility for the engineering outcome around that code.
+I use AI tools as development aids for exploring options and accelerating implementation. I still evaluate suggestions against the system's requirements, verify the resulting behaviour, and take responsibility for the changes I make.
 
-In this project, the work was not simply to implement a batch consumer or add a cache. It involved understanding an inherited processing flow, identifying where time was being spent, adapting multiple applications without discarding the existing incremental path, observing discrepancies between destinations, and introducing operational checks for a large historical reload.
-
-AI assistance can help produce implementation options and accelerate coding. It does not, by itself, establish that the chosen approach is appropriate for the system, that its failure modes have been considered, or that the resulting data is correct.
-
-I used AI assistance as a development aid, not as a substitute for responsibility for the changes. I do not claim that every technical decision was novel or that I independently designed the underlying platform. My contribution was applying existing engineering techniques to the constraints I encountered, validating behaviour through the evidence available to me, and recognising where the implementation still had limitations.
-
-For a company working with financially important data, I believe this is the standard I should be held to: not merely delivering code, but being able to explain what it changes, what it protects, what it does not protect, and how I would detect when it has failed.
+I do not claim that the techniques described here are novel or that I independently designed every part of the underlying platforms. The purpose of these case studies is to show how I applied engineering judgement within real project constraints, what I validated, and where the solutions had limitations.
