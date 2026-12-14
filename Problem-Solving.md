@@ -1,66 +1,118 @@
-# Engineering Problem Solving
+# Engineering Problem-Solving in the Age of Generative AI
 
-## Project: UHG Consumer Engineering | Historical ETL Pipeline
+I have approximately seven years of Java development experience and regularly use AI coding assistants to accelerate development and explore implementation approaches.
 
-**Duration:** Approximately 7–8 months  
-**Technology:** Java 21, Spring Boot, Apache Kafka, Databricks, PostgreSQL, Azure Blob Storage, Adobe Experience Platform (AEP)
+I don't believe writing code without AI is a meaningful differentiator anymore. What matters is how an engineer understands a problem, makes technical decisions, validates the outcome, and takes responsibility for the consequences.
 
-### Context
+The following example illustrates my approach through a large historical ETL project at UnitedHealth Group (UHG).
 
-The project involved correcting historical member data in Adobe Experience Platform (AEP) by reprocessing approximately two years of data from Databricks, covering a dataset of around one billion records.
+---
 
-The existing ETL implementation was primarily designed for incremental, record-by-record processing. Reusing it for a large historical backfill raised concerns around processing time, database load, recovery from failures and data consistency.
+## Project: Historical ETL modernization
 
-I worked on extending the existing three-application Java ETL architecture to support this full historical load.
+### Context and ownership
 
-### Engineering problems and my contributions
+The requirement was to reload approximately two years of historical data, involving roughly two billion records, from Databricks into PostgreSQL and Adobe Experience Platform (AEP), applying updated business rules.
 
-**1. How could we process a very large historical dataset without relying on record-by-record processing?**
+The existing architecture consisted of three applications:
 
-- I introduced batch processing across the existing Producer, Data Handler and AEP Ingestion applications.
-- Kafka consumers were configured to process batches of up to 5,000 records, with 50 partitions and increased consumer concurrency.
-- This reduced the reliance on individual-record processing and allowed multiple partitions to be processed concurrently.
+1. **Producer:** Extracts data from Databricks and publishes it to Kafka.
+2. **Data Handler:** Validates and transforms records before publishing them to another Kafka topic.
+3. **AEP Ingestion:** Writes processed records to PostgreSQL and generates JSON files in Azure Blob Storage for AEP ingestion.
 
-**2. How could the historical load resume after an interruption without restarting the entire extraction?**
+I inherited this architecture and the existing incremental-processing applications. My responsibility was to adapt them for the historical full-load requirement while preserving the incremental flow.
 
-- I introduced a PostgreSQL checkpoint table to track processing status for the MEMBER, DEMOGRAPHIC and ELIGIBILITY data categories.
-- The checkpoint information allowed the extraction application to identify its previous progress and resume processing after a restart.
-- This avoided treating every interruption as a completely new historical extraction.
+### 1. Problem: Record-by-record processing was too slow
 
-**3. How could we reduce repeated database lookups during transformation?**
+**Investigation:** Databricks extraction was relatively fast. Batch-level logs showed that downstream record-by-record processing was the main bottleneck. Based on observed throughput, the Data Handler could take more than a week to complete the workload.
 
-- The Data Handler previously queried the PostgreSQL CLIENT table repeatedly for individual member records.
-- I changed this to retrieve CLIENT reference data in bulk and maintain an in-memory cached version for lookups during batch processing.
-- When a member was not found in the cached data, the application performed an individual database lookup as a fallback.
-- This reduced repetitive database access during the large transformation workload.
+**My solution:**
+- Introduced batch processing across all three applications, handling up to approximately 5,000 records per batch.
+- Configured separate full-load Kafka topics, 50 partitions, and increased consumer concurrency.
+- Introduced Kafka compression.
+- Added batch-level logging to track processed counts and execution time.
 
-**4. How could we improve database-write efficiency while preserving the required record identity rules?**
+**Outcome:** Each application could process its stage in approximately one day after the optimisations. This is an operational estimate, not a controlled benchmark; I do not have precise before-and-after throughput figures.
 
-- The ingestion application originally checked whether individual records existed before deciding to insert or update them.
-- I replaced this approach with bulk insert/upsert processing in PostgreSQL.
-- I also handled the business identity rules for different data categories: duplicate member and demographic records needed to resolve to the appropriate latest record, whereas multiple eligibility records for the same member needed to remain distinct.
-- For eligibility records, I preserved the existing sequence number through the Java processing flow to maintain their distinct identity.
+### 2. Problem: Repeated database lookups added unnecessary overhead
 
-**5. How could we support historical and incremental processing without maintaining separate application implementations?**
+The Data Handler queried PostgreSQL's CLIENT table for individual members to determine their status.
 
-- I introduced a common `load.mode` configuration across all three applications.
-- The configuration was supplied through Azure Pipelines Release environment variables.
-- This allowed the applications to select the appropriate processing mode and Kafka topics while retaining the existing incremental-processing path.
+**My solution:** Retrieved CLIENT data in bulk and used it as an in-memory lookup during processing, retaining an individual-query fallback when a member was not found.
 
-**6. How could we prevent AEP from consuming incomplete JSON files during the historical load?**
+**Trade-off:** The cache represented a snapshot rather than continuously refreshed production data. A subsequent timestamp-based catch-up process was needed to account for changes occurring during the historical load.
 
-- The ingestion application generated JSON files directly in the Azure Blob Storage location configured for AEP.
-- Since AEP periodically checked that location for new files, it could attempt to consume a file while it was still being written.
-- I therefore paused AEP ingestion before starting the historical load, allowed the Java application to finish generating all files, and resumed AEP ingestion afterwards.
+### 3. Problem: Different data domains required different identity rules
 
-**7. How could we identify processing problems across such a large dataset?**
+MEMBER and MEMBER_DEMOGRAPHICS needed to maintain the appropriate member record, while a member could have multiple distinct MEMBER_ELIGIBILITY records.
 
-- I added processing logs and counters to distinguish successful, skipped, invalid, deleted and failed records.
-- I also captured batch-processing durations to help track execution and identify where processing was taking longer.
+**My solution:**
+- Modified the processing and persistence flow to support bulk database writes and duplicate handling.
+- Propagated the existing sequence number through the Java flow so separate eligibility records could retain their identity.
+- Added validation to exclude records with missing or invalid required fields.
 
-### Result
+The intended identity rules differed by data domain. I would not claim that SQL DISTINCT alone guaranteed selection of the latest record; that depends on the actual ordering and conflict-resolution logic.
 
-Extended the existing ETL architecture to support a large historical backfill through batch processing, parallel Kafka consumption, bulk database operations and checkpoint-based recovery.
+### 4. Problem: Records needed to be verified between pipeline stages
 
-The implementation retained the existing incremental-processing capability while introducing a separate full-load execution path. It also included operational controls for coordinating JSON file generation with AEP ingestion.
+With data moving through multiple applications and Kafka topics, increasing throughput alone was insufficient. Missing records had to be detectable.
 
+**My solution:** Used controlled, sequential execution during the historical run:
+
+1. Scaled the Data Handler consumer down while the Producer published records.
+2. Checked Kafka lag and record counts across the 50 partitions against expected source volume.
+3. Scaled up the Data Handler after checking the intermediate stage.
+4. Applied the same controlled approach to the next stage.
+
+The applications ran with one instance in the non-production environment because of resource constraints.
+
+**Limitation:** Kafka lag and aggregate counts do not prove exactly-once delivery or complete data equivalence. Stronger validation would require reconciliation using business keys and record contents as well.
+
+### 5. Problem: PostgreSQL and AEP outputs were not reconciling
+
+During validation, I found discrepancies between PostgreSQL records and the expected AEP output. Some differences were intentional, such as records marked deleted remaining in PostgreSQL but being removed from AEP. Other discrepancies remained after accounting for this behaviour.
+
+**My solution:** Changed the processing sequence so that the same batch of records was written to PostgreSQL and then immediately used to generate the corresponding JSON output. File rotation could split a batch across multiple files.
+
+I also paused AEP ingestion during historical file generation and resumed it after the Java application had finished generating the files in Azure Blob Storage.
+
+**Limitation:** These were sequential writes, not an atomic transaction across PostgreSQL and Blob Storage. A failure between the two operations could still leave inconsistent outputs. Pausing ingestion was an operational safeguard, not a complete atomic file-publication mechanism.
+
+### 6. Problem: Large workloads needed restart support
+
+**My solution:** Created a PostgreSQL checkpoint table to track MEMBER, DEMOGRAPHIC, and ELIGIBILITY processing states, including IN-PROGRESS, FAILED, and COMPLETED. The application used checkpoint information to resume after a restart.
+
+The implementation reread records from the beginning until the previous checkpoint rather than using more efficient keyset pagination.
+
+I also changed acknowledgement handling so failed processing would not automatically acknowledge the consumed input records.
+
+**Limitation:** Replays could still produce duplicate processing. Database upserts were intended to make repeated writes harmless, but this did not establish exactly-once behaviour across PostgreSQL, JSON files, and AEP.
+
+---
+
+## What this example demonstrates about my problem-solving
+
+I do not consider the individual techniques in this project unique. Batching, caching, Kafka partitioning, bulk database writes, and checkpointing are established engineering practices. AI tools can help developers implement them.
+
+The evidence I would ask a reviewer to evaluate is how I applied those techniques to a real operational problem:
+
+1. **I investigated before optimising.** I used processing logs and observed throughput to identify that downstream processing, rather than Databricks extraction, was the significant bottleneck.
+2. **I considered the whole processing path.** I changed the batch flow across all three applications rather than optimising one stage in isolation.
+3. **I considered correctness alongside performance.** I used controlled stage execution and intermediate checks because a faster pipeline would not be useful if records were lost or could not be reconciled.
+4. **I responded to discrepancies.** When PostgreSQL and AEP outputs did not match expectations, I investigated the output handling and changed how the corresponding database and JSON writes were coordinated.
+5. **I considered recovery.** I introduced checkpoint tracking and acknowledgement behaviour intended to support retries and restarts.
+6. **I recognise the limits of my implementation.** I do not claim exactly-once processing, atomic writes across destinations, or a quantified performance improvement that I cannot substantiate.
+
+## Why consider me when AI-assisted developers can produce similar code?
+
+I would not ask an interviewer to choose me because I can write code that AI cannot generate. That would be an increasingly difficult claim to defend.
+
+I would ask to be evaluated on whether I can take responsibility for the engineering outcome around that code.
+
+In this project, the work was not simply to implement a batch consumer or add a cache. It involved understanding an inherited processing flow, identifying where time was being spent, adapting multiple applications without discarding the existing incremental path, observing discrepancies between destinations, and introducing operational checks for a large historical reload.
+
+AI assistance can help produce implementation options and accelerate coding. It does not, by itself, establish that the chosen approach is appropriate for the system, that its failure modes have been considered, or that the resulting data is correct.
+
+I used AI assistance as a development aid, not as a substitute for responsibility for the changes. I do not claim that every technical decision was novel or that I independently designed the underlying platform. My contribution was applying existing engineering techniques to the constraints I encountered, validating behaviour through the evidence available to me, and recognising where the implementation still had limitations.
+
+For a company working with financially important data, I believe this is the standard I should be held to: not merely delivering code, but being able to explain what it changes, what it protects, what it does not protect, and how I would detect when it has failed.
