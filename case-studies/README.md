@@ -4,7 +4,7 @@ I have approximately seven years of Java development experience and regularly us
 
 I don't believe writing code without AI is a meaningful differentiator anymore. What matters is how an engineer understands a problem, makes technical decisions, validates the outcome, and takes responsibility for the consequences.
 
-The following example illustrates my approach through a large historical ETL project at UnitedHealth Group (UHG).
+The following example illustrates my approach through a large historical ETL project and Legacy reporting application modernization project at UnitedHealth Group (UHG).
 
 ---
 
