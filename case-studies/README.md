@@ -9,12 +9,12 @@ The following example illustrates my approach through a large historical ETL pro
 ---
 
 ## Project: UHG Consumer Engineering
-[Historical ETL modernization](./case-studies/Historical_ETL_modernization.md)
+[Historical ETL modernization](./Historical_ETL_modernization.md)
 
 ---
 
 ## Project: UHG Optum Rx
-[Legacy reporting application modernization](./case-studies/Legacy_reporting_application_modernization.md)
+[Legacy reporting application modernization](./Legacy_reporting_application_modernization.md)
 
 ---
 
